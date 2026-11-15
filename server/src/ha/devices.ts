@@ -88,6 +88,7 @@ const RELEVANT_DOMAINS = new Set([
   'lock',
   'fan',
   'camera',
+  'vacuum',
   'humidifier',
   'water_heater',
 ]);
