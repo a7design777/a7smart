@@ -65,6 +65,12 @@ const STATE_LABELS: Record<string, string> = {
   charging: 'Заряджається',
   discharging: 'Розряджається',
   idle: 'Очікує',
+  // vacuum
+  docked: 'На базі',
+  cleaning: 'Прибирає',
+  returning: 'Повертається на базу',
+  paused: 'Пауза',
+  error: 'Помилка',
 };
 
 const UNAVAILABLE = new Set(['unavailable', 'unknown']);
