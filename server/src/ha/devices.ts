@@ -28,7 +28,17 @@ const TEMPLATE = `
 {% set ns = namespace(r=[]) %}
 {% for s in states %}
   {% set d = device_id(s.entity_id) %}
-  {% if d %}
+  {% if not d and s.domain == 'vacuum' %}
+    {# Пилосос зі YAML-інтеграції (Weback) не має пристрою в реєстрі —
+       робимо йому власний «пристрій» на одну сутність. #}
+    {% set ns.r = ns.r + [{
+      'e': s.entity_id,
+      'd': 'entity_' ~ s.object_id,
+      'n': s.name,
+      'm': none,
+      'i': []
+    }] %}
+  {% elif d %}
     {% set ns.r = ns.r + [{
       'e': s.entity_id,
       'd': d,
