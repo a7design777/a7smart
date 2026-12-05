@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { overviewApi, type Apartment, type Device, type HaExtras } from '../api';
 import { CHARTABLE_KEYS, METRIC_LABELS } from '../metricLabels';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { ClimateCard } from './ClimateCard';
 import { SwitchCard } from './SwitchCard';
 import { SensorCard } from './SensorCard';
@@ -40,6 +40,25 @@ const CONDITION_LABEL: Record<string, string> = {
 };
 
 const conditionLabel = (c: string) => CONDITION_LABEL[c] ?? c;
+
+const CONDITION_ICON: Record<string, IconName> = {
+  'clear-night': 'moon',
+  sunny: 'sun',
+  cloudy: 'cloud',
+  partlycloudy: 'cloud-sun',
+  fog: 'cloud-fog',
+  hail: 'cloud-snow',
+  lightning: 'cloud-bolt',
+  'lightning-rainy': 'cloud-bolt',
+  pouring: 'cloud-rain',
+  rainy: 'cloud-rain',
+  snowy: 'cloud-snow',
+  'snowy-rainy': 'cloud-snow',
+  windy: 'wind',
+  'windy-variant': 'wind',
+};
+
+const conditionIcon = (c: string): IconName => CONDITION_ICON[c] ?? 'cloud';
 
 const hhmm = (iso: string | null, timeZone?: string) =>
   iso
@@ -128,7 +147,9 @@ function Hero({
         <div className="ov-hero__weather">
           <span className="ov-hero__temp">{degrees(w.temperature)}</span>
           <div className="ov-hero__meta">
-            <span className="ov-hero__cond">{conditionLabel(w.condition)}</span>
+            <span className="ov-hero__cond">
+              <Icon name={conditionIcon(w.condition)} size={20} /> {conditionLabel(w.condition)}
+            </span>
             <span className="ov-hero__sub">
               {w.humidity !== null && (
                 <>
@@ -169,6 +190,7 @@ function Forecast({ extras }: { extras: HaExtras | null }) {
                 ? 'Сьогодні'
                 : new Date(d.date).toLocaleDateString('uk-UA', { weekday: 'short' })}
             </span>
+            <Icon name={conditionIcon(d.condition)} size={30} strokeWidth={1.5} className="ov-forecast__icon" />
             <span className="ov-forecast__cond">{conditionLabel(d.condition)}</span>
             <span className="ov-forecast__temp">
               {degrees(d.temperature)} <small>{degrees(d.templow)}</small>
