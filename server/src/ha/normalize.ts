@@ -168,7 +168,9 @@ export function normalizeHa(
       code: entityId,
       key: OBJECT_ID(entityId),
       label: flagLabel(device, state, domain, deviceClass),
-      alarm: domain === 'binary_sensor' && ALARM_CLASSES.has(deviceClass) && state.state === 'on',
+      alarm:
+        (domain === 'binary_sensor' && ALARM_CLASSES.has(deviceClass) && state.state === 'on') ||
+        (domain === 'vacuum' && state.state === 'error'),
     });
   }
 

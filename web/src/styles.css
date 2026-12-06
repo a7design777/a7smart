@@ -1570,6 +1570,31 @@ input:focus-visible {
   font-weight: 700;
   line-height: 1;
 }
+.vacuum__state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.vacuum__text {
+  font-size: 20px;
+  font-weight: 700;
+}
+.vacuum__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.vacuum__dot--busy {
+  background: var(--accent);
+}
+.vacuum__dot--ok {
+  background: #2fb36a;
+}
+.vacuum__dot--alarm {
+  background: #e5484d;
+}
 .station__state {
   margin-left: auto;
   color: var(--muted);

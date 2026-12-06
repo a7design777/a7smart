@@ -5,6 +5,7 @@ import { Icon, type IconName } from './Icon';
 import { ClimateCard } from './ClimateCard';
 import { SwitchCard } from './SwitchCard';
 import { SensorCard } from './SensorCard';
+import { VacuumCard, isVacuum } from './VacuumCard';
 import { StationCard, isStation } from './StationCard';
 
 /** hls.js вантажиться лише коли реально є камери — див. коментар у App.tsx. */
@@ -458,7 +459,8 @@ function DeviceGroups({ devices }: { devices: Device[] }) {
   const cameras = by('camera');
   const climate = by('climate');
   const switches = [...by('switch'), ...by('light')];
-  const sensors = [...by('sensor'), ...by('unknown')];
+  const sensors = [...by('sensor'), ...by('unknown')].filter((d) => !isVacuum(d));
+  const vacuums = devices.filter(isVacuum);
 
   return (
     <>
@@ -490,6 +492,16 @@ function DeviceGroups({ devices }: { devices: Device[] }) {
           <div className="grid">
             {switches.map((d) => (
               <SwitchCard key={d.id} device={d} />
+            ))}
+          </div>
+        </>
+      )}
+      {vacuums.length > 0 && (
+        <>
+          <h3 className="ov-sub">Пилосос</h3>
+          <div className="grid">
+            {vacuums.map((d) => (
+              <VacuumCard key={d.id} device={d} />
             ))}
           </div>
         </>

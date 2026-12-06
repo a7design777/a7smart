@@ -4,6 +4,7 @@ import { useTheme, THEME_ICON, THEME_LABEL } from './theme';
 import { Login } from './components/Login';
 import { SwitchCard } from './components/SwitchCard';
 import { SensorCard } from './components/SensorCard';
+import { VacuumCard, isVacuum } from './components/VacuumCard';
 import { ClimateCard } from './components/ClimateCard';
 import { ManageApartments } from './components/ManageApartments';
 import { EditGrid } from './components/EditGrid';
@@ -173,7 +174,8 @@ export function App() {
       cameras: by('camera'),
       // Лампи та розетки показуємо разом — для користувача це одна група.
       switches: [...by('switch'), ...by('light')],
-      sensors: [...by('sensor'), ...by('unknown')],
+      sensors: [...by('sensor'), ...by('unknown')].filter((d) => !isVacuum(d)),
+      vacuums: visible.filter(isVacuum),
     };
   }, [visible]);
 
@@ -430,6 +432,17 @@ export function App() {
                 <div className="grid">
                   {groups.switches.map((d) => (
                     <SwitchCard key={d.id} device={d} />
+                  ))}
+                </div>
+              </>
+            )}
+
+            {groups.vacuums.length > 0 && (
+              <>
+                <h2 className="section-title">Пилосос</h2>
+                <div className="grid">
+                  {groups.vacuums.map((d) => (
+                    <VacuumCard key={d.id} device={d} />
                   ))}
                 </div>
               </>
