@@ -44,7 +44,8 @@ export type IconName =
   | 'cloud-rain'
   | 'cloud-snow'
   | 'cloud-bolt'
-  | 'cloud-fog';
+  | 'cloud-fog'
+  | 'robot';
 
 const PATHS: Record<IconName, string> = {
   devices:
@@ -96,6 +97,8 @@ const PATHS: Record<IconName, string> = {
     'M7 14a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 5.5 4.3 4.3 0 0 1 17.5 14H7ZM8 17.5h.01M12 17.5h.01M16 17.5h.01M10 20.5h.01M14 20.5h.01',
   'cloud-bolt':
     'M7 14a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 5.5 4.3 4.3 0 0 1 17.5 14H7ZM12.5 14.5 10.5 18h3l-1.5 3.5',
+  robot:
+    'M5 14h14a1 1 0 0 1 1 1v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a1 1 0 0 1 1-1ZM8 14V8a4 4 0 0 1 8 0v6M9.5 10h.01M14.5 10h.01M8 20v1.5M16 20v1.5',
   'cloud-fog':
     'M7 14a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 5.5 4.3 4.3 0 0 1 17.5 14H7ZM5 17.5h14M7 20.5h10',
 };
