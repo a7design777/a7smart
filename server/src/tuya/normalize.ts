@@ -83,6 +83,8 @@ export interface ScheduleSlot {
   end: string;
   days: number[];
   temperature: number;
+  /** Код проміжку в порталі Remihome; нового проміжку ще немає. */
+  id?: string;
 }
 
 /** Категорія Tuya → тип пристрою в UI. Звірено з реальним акаунтом. */

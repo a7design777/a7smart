@@ -91,10 +91,12 @@ export async function refreshDevice(deviceId: string): Promise<void> {
     const props = (await getAllRemihomeStatuses([deviceId])).get(deviceId);
     if (!props) return;
     const cached = stateCache.get(deviceId);
-    stateCache.set(
-      deviceId,
-      normalizeRemihome({ ...device, name: cached?.name ?? device.name }, props),
-    );
+    const normalized = normalizeRemihome({ ...device, name: cached?.name ?? device.name }, props);
+    // Розклад не входить у статус; без цього після команди він би зникав до наступного циклу.
+    if ((device.type?.category ?? []).some((c) => String(c).toLowerCase() === 'thermostat')) {
+      normalized.schedule = await getThermostatSchedule(device.code);
+    }
+    stateCache.set(deviceId, normalized);
     return;
   }
 

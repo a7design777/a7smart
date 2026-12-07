@@ -1724,3 +1724,54 @@ input:focus-visible {
   flex-direction: column;
   gap: 2px;
 }
+
+/* Редактор розкладу термостата Remihome */
+.schedule-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.schedule-editor__slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--surface-hi);
+}
+
+.schedule-editor__times {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.schedule-editor__times input {
+  min-height: 36px;
+  border: 1px solid var(--border, transparent);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 0 8px;
+  font: inherit;
+}
+
+.schedule-editor__times input[type='number'] {
+  width: 64px;
+}
+
+.schedule-editor__days {
+  display: flex;
+  gap: 3px;
+}
+
+.schedule-editor__days .segmented__item {
+  padding: 6px 0;
+  min-width: 0;
+}
+
+.home-control {
+  margin-bottom: 12px;
+}

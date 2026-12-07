@@ -59,6 +59,13 @@ export interface ScheduleSlot {
   end: string;
   days: number[];
   temperature: number;
+  /** Код проміжку в порталі; для нового порожній. */
+  id?: string;
+}
+
+export interface HomeControl {
+  general: string;
+  season: { auto: boolean; summer: boolean; summerStart: string; winterStart: string };
 }
 
 export type PtzDirection =
@@ -223,6 +230,20 @@ export const api = {
     ),
 
   health: () => request<HealthInfo>('/health'),
+
+  homeControl: () => request<HomeControl>('/remihome/control'),
+
+  setSeason: (patch: { auto?: boolean; summer?: boolean }) =>
+    request<{ ok: true }>('/remihome/season', { method: 'POST', body: JSON.stringify(patch) }),
+
+  setGeneralHvac: (state: 'on' | 'off') =>
+    request<{ ok: true }>('/remihome/general', { method: 'POST', body: JSON.stringify({ state }) }),
+
+  setSchedule: (deviceId: string, slots: ScheduleSlot[]) =>
+    request<{ ok: true }>(`/remihome/thermostats/${deviceId}/schedule`, {
+      method: 'PUT',
+      body: JSON.stringify({ slots }),
+    }),
 
   reorderDevices: (ids: string[]) =>
     request<{ ok: true }>('/devices/order', {

@@ -6,6 +6,7 @@ import { SwitchCard } from './components/SwitchCard';
 import { SensorCard } from './components/SensorCard';
 import { VacuumCard, isVacuum } from './components/VacuumCard';
 import { ClimateCard } from './components/ClimateCard';
+import { HomeControlPanel } from './components/HomeControlPanel';
 import { ManageApartments } from './components/ManageApartments';
 import { EditGrid } from './components/EditGrid';
 import { Icon, type IconName } from './components/Icon';
@@ -418,6 +419,7 @@ export function App() {
             {groups.climate.length > 0 && (
               <>
                 <h2 className="section-title">Клімат</h2>
+                {groups.climate.some((d) => d.state?.schedule !== undefined) && <HomeControlPanel />}
                 <div className="grid grid--wide">
                   {groups.climate.map((d) => (
                     <ClimateCard key={d.id} device={d} />
