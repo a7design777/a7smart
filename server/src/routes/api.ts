@@ -16,7 +16,14 @@ import {
 import { TuyaApiError } from '../tuya/client.js';
 import { setRemihomeProperty } from '../remihome/devices.js';
 import { getHaExtras } from '../ha/extras.js';
-import { RemihomeError } from '../remihome/client.js';
+import { RemihomeError, isRemihomeConfigured } from '../remihome/client.js';
+import {
+  GENERAL_STATES,
+  getHomeControl,
+  setGeneralHvac,
+  setSeason,
+  setThermostatSchedule,
+} from '../remihome/control.js';
 import { runScene } from '../scenes.js';
 import {
   getAllCachedStates,
@@ -289,6 +296,95 @@ api.post('/devices/:id/command', async (c) => {
       return c.json({ error: 'remihome_error', message: err.message }, 502);
     }
     throw err;
+  }
+});
+
+// ── Опалення Remihome: сезон, загальне опалення, розклад ────────────────────
+
+/** Перехоплює помилки порталу так само, як /command. */
+function remihomeFailure(c: import('hono').Context, err: unknown) {
+  if (err instanceof RemihomeError) {
+    return c.json({ error: 'remihome_error', message: err.message }, 502);
+  }
+  throw err;
+}
+
+api.get('/remihome/control', async (c) => {
+  if (!isRemihomeConfigured()) return c.json({ error: 'not_configured' }, 404);
+  try {
+    return c.json(await getHomeControl());
+  } catch (err) {
+    return remihomeFailure(c, err);
+  }
+});
+
+const seasonSchema = z
+  .object({ auto: z.boolean().optional(), summer: z.boolean().optional() })
+  .strict()
+  .refine((v) => v.auto !== undefined || v.summer !== undefined);
+
+api.post('/remihome/season', async (c) => {
+  const parsed = seasonSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'bad_request' }, 400);
+  try {
+    await setSeason(parsed.data);
+    return c.json({ ok: true });
+  } catch (err) {
+    return remihomeFailure(c, err);
+  }
+});
+
+const generalSchema = z.object({ state: z.enum(GENERAL_STATES) }).strict();
+
+api.post('/remihome/general', async (c) => {
+  const parsed = generalSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'bad_request' }, 400);
+  try {
+    await setGeneralHvac(parsed.data.state);
+    return c.json({ ok: true });
+  } catch (err) {
+    return remihomeFailure(c, err);
+  }
+});
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const slotSchema = z
+  .object({
+    start: hhmm,
+    end: hhmm,
+    days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+    // Межі й крок — ті самі, що в описі властивості setpoint термостата.
+    temperature: z
+      .number()
+      .min(7)
+      .max(32)
+      .refine((t) => Number.isInteger(t * 2), 'крок 0.5'),
+    id: z.string().max(64).optional(),
+  })
+  .strict()
+  .refine((s) => s.end > s.start, 'кінець має бути пізніше початку');
+
+const scheduleSchema = z.object({ slots: z.array(slotSchema).max(24) }).strict();
+
+api.put('/remihome/thermostats/:id/schedule', async (c) => {
+  const parsed = scheduleSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'bad_request' }, 400);
+
+  const id = c.req.param('id');
+  // Лише відомий термостат Remihome: за кодом із URL не пишемо в довільний пристрій.
+  const cached = getCachedState(id);
+  if (getProvider(id) !== 'remihome' || cached?.kind !== 'climate' || !cached.schedule) {
+    return c.json({ error: 'not_a_thermostat' }, 404);
+  }
+
+  try {
+    await setThermostatSchedule(id, parsed.data.slots);
+    await refreshDevice(id).catch((err) => {
+      console.warn('[schedule] не вдалося перечитати стан:', err);
+    });
+    return c.json({ ok: true, state: getCachedState(id) });
+  } catch (err) {
+    return remihomeFailure(c, err);
   }
 });
 

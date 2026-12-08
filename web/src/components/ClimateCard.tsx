@@ -3,6 +3,7 @@ import type { Device } from '../api';
 import { useStore } from '../store';
 import { Icon } from './Icon';
 import { Sparkline } from './Sparkline';
+import { ScheduleEditor } from './ScheduleEditor';
 
 /**
  * Графік термостата на сьогодні. Діє лише в режимі «Авто»; у ручному
@@ -47,6 +48,7 @@ export function ClimateCard({ device }: { device: Device }) {
   const target = state?.target;
   const powerGang = state?.gangs[0];
 
+  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<number | null>(target?.value ?? null);
 
   // Підхоплюємо значення з сервера, поки користувач не почав крутити.
@@ -132,6 +134,14 @@ export function ClimateCard({ device }: { device: Device }) {
       ))}
 
       <ScheduleLine device={device} />
+      {state?.schedule !== undefined &&
+        (editing ? (
+          <ScheduleEditor device={device} onClose={() => setEditing(false)} />
+        ) : (
+          <button type="button" className="segmented__item" onClick={() => setEditing(true)}>
+            Змінити графік
+          </button>
+        ))}
 
       {target && draft !== null && (
         <>

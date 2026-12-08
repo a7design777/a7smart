@@ -36,9 +36,15 @@ export function parseSchedule(raw: RawSlot[]): ScheduleSlot[] {
       end: hhmm(s.endHour),
       days: DAY_KEYS.flatMap((k, i) => (s.onDays?.[k] ? [i] : [])),
       temperature: Number(s.temperature),
+      id: s.code,
     }))
     .filter((s) => s.days.length > 0 && Number.isFinite(s.temperature))
     .sort((a, b) => a.start.localeCompare(b.start));
+}
+
+/** Після запису наступне читання піде в портал, а не в кеш. */
+export function invalidateThermostatSchedule(code: string): void {
+  cache.delete(code);
 }
 
 /** Розклад із кешу; при збої віддає попередній, а не обриває опитування. */
