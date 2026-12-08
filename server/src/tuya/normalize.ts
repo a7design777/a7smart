@@ -154,6 +154,33 @@ const CAMERA_TOGGLE_CODES = Object.keys(CAMERA_TOGGLE_LABELS);
 const TARGET_TEMP_CODES = ['temp_set', 'set_temperature'];
 
 /**
+ * Термостати, що рахують температуру півградусами: у статусі `temp_set` = 20
+ * означає 10,0 °C, `upper_temp` = 13 — 6,5 °C (звірено з додатком Tuya).
+ * Специфікація цього пристрою в хмарі хибна (scale 1, діапазон 10–70), тому
+ * масштаб задано тут за id, а не виводиться автоматично.
+ */
+const HALF_DEGREE_DEVICES = new Set(['02150837c82b9602e0d5']); // thermostat dacha
+
+export function isHalfDegreeDevice(deviceId: string): boolean {
+  return HALF_DEGREE_DEVICES.has(deviceId);
+}
+
+/**
+ * Значення з інтерфейсу (°C) → значення для Tuya. Для звичайних пристроїв
+ * нічого не змінює; для півградусних множить на 2 і тримає в межах
+ * специфікації (сире 10–70, тобто 5–35 °C).
+ */
+export function toDeviceValue(
+  deviceId: string,
+  code: string,
+  value: string | number | boolean,
+): string | number | boolean {
+  if (!isHalfDegreeDevice(deviceId) || !TARGET_TEMP_CODES.includes(code)) return value;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return value;
+  return Math.min(70, Math.max(10, Math.round(value * 2)));
+}
+
+/**
  * Числові показники. `scale` — дільник: Tuya віддає цілі числа,
  * 2343 при scale 10 означає 234.3 В.
  */
@@ -314,6 +341,15 @@ export function normalize(device: TuyaDevice, status: TuyaStatusItem[]): Normali
   }
 
   const targetItem = findCode(status, TARGET_TEMP_CODES);
+  const half = isHalfDegreeDevice(device.id);
+
+  // Півградусний термостат віддає температуру повітря як `upper_temp`.
+  if (half) {
+    const air = findCode(status, ['upper_temp']);
+    if (air && typeof air.value === 'number') {
+      metrics.push({ code: air.code, key: 'temperature', value: air.value / 2, unit: '°C' });
+    }
+  }
 
   return {
     id: device.id,
@@ -328,7 +364,9 @@ export function normalize(device: TuyaDevice, status: TuyaStatusItem[]): Normali
         : gangs,
     target:
       targetItem && typeof targetItem.value === 'number'
-        ? { code: targetItem.code, value: targetItem.value, min: 5, max: 60 }
+        ? half
+          ? { code: targetItem.code, value: targetItem.value / 2, min: 5, max: 35 }
+          : { code: targetItem.code, value: targetItem.value, min: 5, max: 60 }
         : null,
     metrics,
     states,
