@@ -124,6 +124,16 @@ export class UnauthorizedError extends Error {
   }
 }
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly kind?: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
     ...init,
@@ -133,8 +143,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.status === 401) throw new UnauthorizedError();
 
   if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { message?: string } | null;
-    throw new Error(body?.message ?? `Запит не вдався: ${res.status}`);
+    const body = (await res.json().catch(() => null)) as { message?: string; error?: string } | null;
+    throw new ApiError(body?.message ?? `Запит не вдався: ${res.status}`, body?.error);
   }
 
   return res.json() as Promise<T>;

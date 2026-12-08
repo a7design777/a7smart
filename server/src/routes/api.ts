@@ -404,6 +404,18 @@ api.get('/cameras/:id/stream', async (c) => {
     return c.json({ url: stream.url, expire: stream.expire ?? null });
   } catch (err) {
     if (err instanceof TuyaApiError) {
+      // 100003 на всі типи потоку — старі камери (категорія `sp`): Tuya не
+      // віддає їхнє відео через API, лише у власних застосунках.
+      if (err.code === 100003) {
+        return c.json(
+          {
+            error: 'stream_unsupported',
+            code: err.code,
+            message: 'Tuya не віддає потік цієї камери через API (старий тип). Дивіться у Smart Life.',
+          },
+          502,
+        );
+      }
       return c.json({ error: 'tuya_error', code: err.code, message: err.tuyaMessage }, 502);
     }
     throw err;

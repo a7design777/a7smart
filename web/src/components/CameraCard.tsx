@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { api, type Device, type PtzDirection } from '../api';
+import { api, ApiError, type Device, type PtzDirection } from '../api';
 import { useStore } from '../store';
 import { Icon } from './Icon';
 
@@ -106,6 +106,7 @@ export function CameraCard({ device }: { device: Device }) {
   const [active, setActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [unsupported, setUnsupported] = useState(false);
   /** Браузер може відхилити автозапуск — тоді потрібен явний жест. */
   const [needsGesture, setNeedsGesture] = useState(false);
   const [ptzBusy, setPtzBusy] = useState<PtzDirection | null>(null);
@@ -145,6 +146,7 @@ export function CameraCard({ device }: { device: Device }) {
     async function start() {
       setLoading(true);
       setError(null);
+      setUnsupported(false);
       setNeedsGesture(false);
       try {
         const { url } = await api.cameraStream(device.id);
@@ -170,6 +172,7 @@ export function CameraCard({ device }: { device: Device }) {
         }
       } catch (err) {
         if (!cancelled) {
+          setUnsupported(err instanceof ApiError && err.kind === 'stream_unsupported');
           setError(err instanceof Error ? err.message : 'Не вдалося отримати потік');
         }
       } finally {
@@ -225,6 +228,11 @@ export function CameraCard({ device }: { device: Device }) {
 
       {loading && <span className="card__sub">під'єднання…</span>}
       {error && <span className="card__sub">{error}</span>}
+      {unsupported && (
+        <a className="card__sub" href="https://protect-eu.ismartlife.me/playback" target="_blank" rel="noreferrer">
+          Відкрити Smart Life
+        </a>
+      )}
 
       <CameraSettings device={device} />
 

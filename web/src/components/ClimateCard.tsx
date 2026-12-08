@@ -145,7 +145,7 @@ export function ClimateCard({ device }: { device: Device }) {
 
       {target && draft !== null && (
         <>
-          <span className="card__sub">цільова</span>
+          <span className="card__sub">запланована (цільова)</span>
           <div className="stepper">
             <button
               type="button"
