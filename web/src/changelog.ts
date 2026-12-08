@@ -10,6 +10,13 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.9',
+    date: '8 грудня 2026',
+    items: [
+      'Опалення Remihome: перемикання сезону (авто, зима, літо), загальне опалення та редагування розкладу термостатів — у розділі «Клімат»',
+    ],
+  },
+  {
     version: '1.8',
     date: '14 листопада 2026',
     items: [
