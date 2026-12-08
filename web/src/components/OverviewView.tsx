@@ -3,6 +3,7 @@ import { overviewApi, type Apartment, type Device, type HaExtras } from '../api'
 import { CHARTABLE_KEYS, METRIC_LABELS } from '../metricLabels';
 import { Icon, type IconName } from './Icon';
 import { ClimateCard } from './ClimateCard';
+import { HomeControlPanel } from './HomeControlPanel';
 import { SwitchCard } from './SwitchCard';
 import { SensorCard } from './SensorCard';
 import { VacuumCard, isVacuum } from './VacuumCard';
@@ -479,6 +480,7 @@ function DeviceGroups({ devices }: { devices: Device[] }) {
       {climate.length > 0 && (
         <>
           <h3 className="ov-sub">Клімат</h3>
+          {climate.some((d) => d.state?.schedule !== undefined) && <HomeControlPanel />}
           <div className="grid grid--wide">
             {climate.map((d) => (
               <ClimateCard key={d.id} device={d} />
