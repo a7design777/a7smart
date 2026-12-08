@@ -15,6 +15,7 @@ import {
 } from '../tuya/devices.js';
 import { TuyaApiError } from '../tuya/client.js';
 import { setRemihomeProperty } from '../remihome/devices.js';
+import { isHalfDegreeDevice, toDeviceValue } from '../tuya/normalize.js';
 import { getHaExtras } from '../ha/extras.js';
 import { RemihomeError, isRemihomeConfigured } from '../remihome/client.js';
 import {
@@ -274,8 +275,13 @@ api.post('/devices/:id/command', async (c) => {
         await refreshCamera(id);
         return c.json({ ok: true, state: getCachedState(id) });
       }
-      const viaHa = await tryHaCommand(id, parsed.data.code, parsed.data.value);
-      if (!viaHa) await sendCommands(id, [parsed.data]);
+      // Півградусні термостати HA масштабує хибно (хмарна специфікація
+      // неправдива), тому для них шлях через HA пропускаємо.
+      const value = toDeviceValue(id, parsed.data.code, parsed.data.value);
+      const viaHa = isHalfDegreeDevice(id)
+        ? false
+        : await tryHaCommand(id, parsed.data.code, parsed.data.value);
+      if (!viaHa) await sendCommands(id, [{ code: parsed.data.code, value }]);
     }
 
     // Перечитуємо стан одразу: дашборд читає з кешу, який інакше
