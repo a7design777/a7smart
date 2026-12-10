@@ -145,6 +145,35 @@ export function App() {
     [alertableDevices],
   );
 
+  /**
+   * Захист від замерзання: холодно в приміщенні з термостатом або сам термостат
+   * пропав з мережі (дача взимку тримає ~10 °C — без нього труби під загрозою).
+   * Це лише повідомлення в дашборді, поки він відкритий; push не надсилається.
+   */
+  const FROST_ALERT_CELSIUS = 5;
+  const climateAlerts = useMemo(
+    () =>
+      alertableDevices.flatMap((d) => {
+        if (d.kind !== 'climate' || !d.state) return [];
+        if (!d.state.online) {
+          return [{ device: d, key: `${d.id}:offline`, title: 'Термостат не в мережі', sub: d.name }];
+        }
+        const t = d.state.metrics.find((m) => m.key === 'temperature');
+        if (t && t.value < FROST_ALERT_CELSIUS) {
+          return [
+            {
+              device: d,
+              key: `${d.id}:cold`,
+              title: `Холодно: ${t.value.toFixed(1)}°`,
+              sub: `${d.name} · нижче ${FROST_ALERT_CELSIUS}°`,
+            },
+          ];
+        }
+        return [];
+      }),
+    [alertableDevices],
+  );
+
   // «Закрити» — до наступного спрацювання. Якщо тривога зникла з переліку
   // (пристрій прибрали з тривог, стан змінився), прибираємо її і з
   // dismissedAlerts, інакше повторне спрацювання того ж коду мовчало б назавжди.
@@ -152,16 +181,21 @@ export function App() {
     const keys = new Set([
       ...activeAlerts.map(({ device, alarm }) => `${device.id}:${alarm.code}`),
       ...lowBattery.map(({ device, metric }) => `${device.id}:${metric.code}`),
+      ...climateAlerts.map((a) => a.key),
     ]);
     setDismissedAlerts((prev) => {
       if ([...prev].every((k) => keys.has(k))) return prev;
       return new Set([...prev].filter((k) => keys.has(k)));
     });
-  }, [activeAlerts, lowBattery]);
+  }, [activeAlerts, lowBattery, climateAlerts]);
 
   const visibleAlerts = useMemo(
     () => activeAlerts.filter(({ device, alarm }) => !dismissedAlerts.has(`${device.id}:${alarm.code}`)),
     [activeAlerts, dismissedAlerts],
+  );
+  const visibleClimateAlerts = useMemo(
+    () => climateAlerts.filter((a) => !dismissedAlerts.has(a.key)),
+    [climateAlerts, dismissedAlerts],
   );
   const visibleLowBattery = useMemo(
     () => lowBattery.filter(({ device, metric }) => !dismissedAlerts.has(`${device.id}:${metric.code}`)),
@@ -293,8 +327,37 @@ export function App() {
         </div>
       )}
 
-      {(view === 'home' || view === 'overview') && !editMode && (visibleAlerts.length > 0 || visibleLowBattery.length > 0) && (
+      {(view === 'home' || view === 'overview') && !editMode && (visibleAlerts.length > 0 || visibleLowBattery.length > 0 || visibleClimateAlerts.length > 0) && (
         <div className="alert-list">
+          {visibleClimateAlerts.map(({ device, key, title, sub }) => (
+            <div className="alert-row" key={key}>
+              <Icon name="alert" size={18} className="alert-row__icon" />
+              <div className="alert-row__body">
+                <span className="alert-row__title">{title}</span>
+                <span className="alert-row__sub">{sub}</span>
+              </div>
+              <div className="alert-row__actions">
+                <button
+                  type="button"
+                  className="icon-btn icon-btn--sm"
+                  title="Закрити"
+                  aria-label="Закрити"
+                  onClick={() => setDismissedAlerts((prev) => new Set(prev).add(key))}
+                >
+                  <Icon name="close" size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn icon-btn--sm"
+                  title="Не показувати для цього пристрою"
+                  aria-label="Не показувати для цього пристрою"
+                  onClick={() => muteDeviceAlerts(device.id)}
+                >
+                  <Icon name="bell-off" size={15} />
+                </button>
+              </div>
+            </div>
+          ))}
           {visibleAlerts.map(({ device, alarm }) => {
             const key = `${device.id}:${alarm.code}`;
             return (
