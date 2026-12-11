@@ -482,7 +482,9 @@ export function App() {
             {groups.climate.length > 0 && (
               <>
                 <h2 className="section-title">Клімат</h2>
-                {groups.climate.some((d) => d.state?.schedule !== undefined) && <HomeControlPanel />}
+                {groups.climate.some((d) => d.state?.schedule !== undefined) && (
+                  <HomeControlPanel devices={groups.climate.filter((d) => d.state?.schedule !== undefined)} />
+                )}
                 <div className="grid grid--wide">
                   {groups.climate.map((d) => (
                     <ClimateCard key={d.id} device={d} />
