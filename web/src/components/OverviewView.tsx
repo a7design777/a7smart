@@ -480,7 +480,9 @@ function DeviceGroups({ devices }: { devices: Device[] }) {
       {climate.length > 0 && (
         <>
           <h3 className="ov-sub">Клімат</h3>
-          {climate.some((d) => d.state?.schedule !== undefined) && <HomeControlPanel />}
+          {climate.some((d) => d.state?.schedule !== undefined) && (
+            <HomeControlPanel devices={climate.filter((d) => d.state?.schedule !== undefined)} />
+          )}
           <div className="grid grid--wide">
             {climate.map((d) => (
               <ClimateCard key={d.id} device={d} />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, type HomeControl } from '../api';
+import { api, type Device, type HomeControl } from '../api';
 import { useStore } from '../store';
 
 type SeasonChoice = 'auto' | 'winter' | 'summer';
@@ -14,7 +14,7 @@ function ddmm(raw: string): string {
  * Сезон і загальне опалення Remihome. Це керує всім опаленням квартири,
  * тому кожна зміна підтверджується окремо.
  */
-export function HomeControlPanel() {
+export function HomeControlPanel({ devices }: { devices: Device[] }) {
   const refresh = useStore((s) => s.refresh);
   const [ctl, setCtl] = useState<HomeControl | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,6 +52,30 @@ export function HomeControlPanel() {
     }
   };
 
+  /**
+   * Одна кнопка на все опалення: загальний режим порталу + живлення кожного
+   * термостата/фанкойла, що в мережі. Загальний режим сам не вмикає прилади,
+   * тому окремо надсилаємо `state` кожному.
+   */
+  const switchAll = () => {
+    const next = heatingOn ? 'off' : 'on';
+    const targets = devices.filter((d) => d.state?.online && d.state.gangs.some((g) => g.code === 'state'));
+    const names = targets.map((d) => d.name).join(', ');
+    void run(
+      `${next === 'on' ? 'Увімкнути' : 'Вимкнути'} усе опалення?\nЗагальний режим${
+        names ? ` і прилади: ${names}` : ''
+      }.`,
+      async () => {
+        await api.setGeneralHvac(next);
+        const results = await Promise.allSettled(
+          targets.map((d) => api.command(d.id, 'state', next)),
+        );
+        const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [targets[i]?.name] : []));
+        if (failed.length > 0) throw new Error(`Не вдалося змінити: ${failed.join(', ')}`);
+      },
+    );
+  };
+
   const pickSeason = (next: SeasonChoice) => {
     if (next === season) return;
     const label = { auto: 'автоматично за датами', winter: 'зима', summer: 'літо' }[next];
@@ -68,7 +92,7 @@ export function HomeControlPanel() {
     <div className="card home-control">
       <div className="row">
         <span className="card__name" style={{ flex: 1 }}>
-          Опалення будинку
+          Все опалення
         </span>
         <button
           type="button"
@@ -76,14 +100,7 @@ export function HomeControlPanel() {
           aria-pressed={heatingOn}
           aria-label={heatingOn ? 'Вимкнути опалення будинку' : 'Увімкнути опалення будинку'}
           disabled={busy}
-          onClick={() =>
-            void run(
-              heatingOn
-                ? 'Вимкнути загальне опалення будинку?'
-                : 'Увімкнути загальне опалення будинку?',
-              () => api.setGeneralHvac(heatingOn ? 'off' : 'on'),
-            )
-          }
+          onClick={switchAll}
         />
       </div>
 
