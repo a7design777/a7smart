@@ -114,6 +114,7 @@ const KIND_BY_CATEGORY: Record<string, DeviceKind> = {
   // віддає 2003 "function not support" — датапойнтів не буде взагалі,
   // але хоч потрапляють у розділ «Камери», а не губляться серед «Датчиків».
   cdsxj: 'camera',
+  dmsxj: 'camera', // багатооб'єктивна камера (Street camera); HLS віддає
 };
 
 /** Підписи каналів багатоклавішних вимикачів. */
