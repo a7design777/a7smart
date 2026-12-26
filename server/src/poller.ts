@@ -25,6 +25,7 @@ import { getCameraProperties, buildCameraControls } from './tuya/cameras.js';
 import { pickPowerDevice } from './presence.js';
 import {
   listEnabledDevices,
+  listTuyaDeviceIds,
   upsertDevices,
   insertReadings,
   insertPresence,
@@ -135,9 +136,12 @@ let haAll: HaDevice[] = [];
 /** Каталог HA. Як і Remihome, його відмова не має заважати Tuya. */
 async function refreshHaCatalog(): Promise<void> {
   try {
+    haAll = await listHaDevices(await getHaStates());
+    // Id з БД — на випадок порожнього каталогу (рестарт під час відмови Tuya):
+    // інакше дублі Tuya записалися б як нові пристрої HA.
     haCatalog = dropTuyaDuplicates(
-      (haAll = await listHaDevices(await getHaStates())),
-      new Set(tuyaCatalog.map((d) => d.id)),
+      haAll,
+      new Set([...tuyaCatalog.map((d) => d.id), ...(await listTuyaDeviceIds())]),
     );
     await upsertDevices(
       haCatalog.map((d) => ({
@@ -182,7 +186,19 @@ async function pollHa(
   return readings;
 }
 
-async function refreshCatalog(): Promise<void> {
+function reportTuyaError(err: unknown): void {
+  health.lastError = err instanceof Error ? err.message : String(err);
+  health.authProblem = err instanceof TuyaApiError && err.isAuthProblem;
+  if (health.authProblem) {
+    console.error(
+      '[tuya] відмова в авторизації. Найчастіше це прострочений IoT Core або ' +
+        'вичерпана квота: Cloud → My Services на iot.tuya.com',
+    );
+  }
+  console.error('[tuya]', health.lastError);
+}
+
+async function refreshTuyaCatalog(): Promise<void> {
   tuyaCatalog = await listDevices();
   await upsertDevices(
     tuyaCatalog.map((d) => ({
@@ -199,7 +215,10 @@ async function refreshCatalog(): Promise<void> {
   await syncTuyaHomes().catch((err) => {
     console.error('[tuya-homes] синхронізація не вдалась:', err instanceof Error ? err.message : err);
   });
+}
 
+/** Каталоги решти провайдерів: відмова Tuya не має їм заважати. */
+async function refreshOtherCatalogs(): Promise<void> {
   // Після Tuya: каталог HA прибирає ті пристрої, що вже є напряму.
   if (isHaConfigured()) await refreshHaCatalog();
 
@@ -350,20 +369,37 @@ async function recordPresence(
 }
 
 async function pollOnce(): Promise<void> {
-  if (cycle % CATALOG_REFRESH_EVERY === 0 || tuyaCatalog.length === 0) {
-    await refreshCatalog();
-  }
+  const fullRefresh = cycle % CATALOG_REFRESH_EVERY === 0;
   cycle++;
 
+  // Помилка Tuya в цьому циклі: не обриває його, а лише пишеться в health.
+  let tuyaError: unknown = null;
+  if (fullRefresh || tuyaCatalog.length === 0) {
+    await refreshTuyaCatalog().catch((err: unknown) => {
+      tuyaError = err;
+    });
+  }
+  if (fullRefresh) await refreshOtherCatalogs();
+
   const rows = await listEnabledDevices();
-  if (rows.length === 0) return;
 
   const tuyaRows = rows.filter((r) => r.provider === 'tuya');
   const remihomeRows = rows.filter((r) => r.provider === 'remihome');
 
-  const readings = await pollTuya(tuyaRows);
-  // Провайдери, чиї стани в цьому циклі свіжі: збій Remihome/HA — не «світла нема».
-  const fresh = new Set<string>(['tuya']);
+  const readings: Awaited<ReturnType<typeof pollTuya>> = [];
+  // Провайдери, чиї стани в цьому циклі свіжі: збій хмари — не «світла нема».
+  const fresh = new Set<string>();
+
+  // Без каталогу опитування нічого не закешує, лише витратить квоту.
+  // Старі стани в кеші лишаються: «не в мережі» тут було б хибною тривогою.
+  if (tuyaCatalog.length > 0) {
+    try {
+      readings.push(...(await pollTuya(tuyaRows)));
+      fresh.add('tuya');
+    } catch (err) {
+      tuyaError = err;
+    }
+  }
 
   if (isRemihomeConfigured() && remihomeRows.length > 0) {
     try {
@@ -391,8 +427,12 @@ async function pollOnce(): Promise<void> {
   await insertReadings(readings);
   await recordPresence(rows, fresh);
   health.lastPollAt = new Date();
-  health.lastError = null;
-  health.authProblem = false;
+  if (tuyaError) {
+    reportTuyaError(tuyaError);
+  } else {
+    health.lastError = null;
+    health.authProblem = false;
+  }
   health.remihome.enabled = isRemihomeConfigured();
   health.ha.enabled = isHaConfigured();
 }
@@ -403,14 +443,8 @@ let pruneTimer: NodeJS.Timeout | null = null;
 export function startPoller(): void {
   const run = () => {
     pollOnce().catch((err) => {
+      // Сюди доходять лише збої поза провайдерами (БД).
       health.lastError = err instanceof Error ? err.message : String(err);
-      health.authProblem = err instanceof TuyaApiError && err.isAuthProblem;
-      if (health.authProblem) {
-        console.error(
-          '[poller] Tuya відмовляє в авторизації. Найчастіше це прострочений ' +
-            'IoT Core: продовжити в Cloud → My Services на iot.tuya.com',
-        );
-      }
       console.error('[poller]', health.lastError);
     });
   };
@@ -436,7 +470,13 @@ export function stopPoller(): void {
 
 /** Ручна синхронізація каталогу з UI. */
 export async function syncDevices(): Promise<number> {
-  await refreshCatalog();
+  let tuyaError: unknown = null;
+  await refreshTuyaCatalog().catch((err: unknown) => {
+    tuyaError = err;
+  });
+  await refreshOtherCatalogs();
+  // Решта оновилась, але про відмову Tuya користувач має дізнатися.
+  if (tuyaError) throw tuyaError;
   return tuyaCatalog.length + remihomeCatalog.length + haCatalog.length;
 }
 

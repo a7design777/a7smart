@@ -257,6 +257,14 @@ export async function listEnabledDevices(): Promise<DeviceRow[]> {
   return devicesCache;
 }
 
+/** Id усіх Tuya-пристроїв у БД, разом із вимкненими. */
+export async function listTuyaDeviceIds(): Promise<string[]> {
+  const rows = await sql<Array<{ external_id: string }>>`
+    SELECT external_id FROM devices WHERE provider = 'tuya'
+  `;
+  return rows.map((r) => r.external_id);
+}
+
 /**
  * Синхронізація каталогу пристроїв із Tuya.
  *
