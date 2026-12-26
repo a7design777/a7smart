@@ -31,6 +31,7 @@ import {
   getCachedState,
   syncDevices,
   getProvider,
+  isStaleHaRow,
   refreshDevice,
   tryHaCommand,
   refreshCamera,
@@ -212,7 +213,7 @@ api.delete('/apartments/:id', async (c) => {
 });
 
 api.get('/devices', async (c) => {
-  const rows = await listEnabledDevices();
+  const rows = (await listEnabledDevices()).filter((row) => !isStaleHaRow(row));
   const states = new Map(getAllCachedStates().map((s) => [s.id, s]));
 
   return c.json(

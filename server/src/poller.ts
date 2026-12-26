@@ -133,6 +133,19 @@ let remihomeCatalog: Awaited<ReturnType<typeof listRemihomeDevices>> = [];
 let haCatalog: HaDevice[] = [];
 /** Усі пристрої HA до відсіву дублів Tuya: потрібні, щоб відправляти команди через HA. */
 let haAll: HaDevice[] = [];
+/** Каталог HA хоч раз прочитано: до того порожній haCatalog ще нічого не означає. */
+let haCatalogLoaded = false;
+
+/**
+ * Запис HA в БД, якого вже немає в каталозі: дубль Tuya або пристрій, що
+ * зник із HA. Його ніхто не опитує, тож на дашборді це порожня картка. Рядок
+ * не видаляється — повернеться в каталог, повернеться й на дашборд.
+ */
+export function isStaleHaRow(row: { external_id: string; provider: Provider }): boolean {
+  return (
+    row.provider === 'ha' && haCatalogLoaded && !haCatalog.some((d) => d.id === row.external_id)
+  );
+}
 
 /** Каталог HA. Як і Remihome, його відмова не має заважати Tuya. */
 async function refreshHaCatalog(): Promise<void> {
@@ -153,6 +166,7 @@ async function refreshHaCatalog(): Promise<void> {
         provider: 'ha' as Provider,
       })),
     );
+    haCatalogLoaded = true;
     health.ha.lastError = null;
   } catch (err) {
     health.ha.lastError = err instanceof Error ? err.message : String(err);
