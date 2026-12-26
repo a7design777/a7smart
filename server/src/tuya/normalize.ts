@@ -71,6 +71,8 @@ export interface NormalizedDevice {
   options: OptionControl[];
   /** Камера вміє поворот/нахил (датапойнт ptz_control у статусі). */
   ptz: boolean;
+  /** Стан узято з HA, бо Tuya недоступна: керування немає. */
+  readOnly?: boolean;
   /** Налаштування-перемикачі камери (рух, сирена, запис…): не «живлення», тому окремо від gangs. */
   controls?: Gang[];
   /** Тижневий розклад термостата (лише Remihome, лише читання). */
