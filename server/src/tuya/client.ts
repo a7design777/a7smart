@@ -33,7 +33,14 @@ export interface TuyaResponse<T> {
  * означають, що скінчився термін дії IoT Core і система «померла» не через
  * баг, а через прострочену підписку на iot.tuya.com.
  */
-const AUTH_ERROR_CODES = new Set([1004, 1010, 1011, 1013, 1106, 1114, 28841002]);
+const AUTH_ERROR_CODES = new Set([1004, 1010, 1011, 1013, 1106, 1114, 28841002, 28841004]);
+
+/**
+ * Відмови всьому акаунту (IoT Core прострочений або вичерпана квота): жоден
+ * інший виклик чи пристрій не спрацює. 1106 сюди не входить — його дає і
+ * один проблемний пристрій.
+ */
+const ACCOUNT_ERROR_CODES = new Set([28841002, 28841004]);
 
 export class TuyaApiError extends Error {
   constructor(
@@ -47,6 +54,10 @@ export class TuyaApiError extends Error {
 
   get isAuthProblem(): boolean {
     return AUTH_ERROR_CODES.has(this.code);
+  }
+
+  get isAccountProblem(): boolean {
+    return ACCOUNT_ERROR_CODES.has(this.code);
   }
 }
 

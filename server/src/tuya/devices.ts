@@ -123,6 +123,10 @@ const problematic = new Set<string>();
  */
 const STATUS_NOT_SUPPORTED = 2003;
 
+function isAccountError(err: unknown): boolean {
+  return err instanceof TuyaApiError && err.isAccountProblem;
+}
+
 /**
  * @param strict кидати помилку, коли жоден пристрій пачки не відповів.
  *   Для запасної стратегії це правильно: так видно, що Tuya недоступна
@@ -136,6 +140,11 @@ async function perDevice(chunk: string[], strict = true): Promise<Map<string, Tu
   const settled = await Promise.allSettled(
     chunk.map(async (id) => ({ id, status: await getDeviceStatus(id) })),
   );
+
+  // Відмова всьому акаунту — не провина пристроїв: у problematic не записуємо.
+  for (const entry of settled) {
+    if (entry.status === 'rejected' && isAccountError(entry.reason)) throw entry.reason;
+  }
 
   for (const [i, entry] of settled.entries()) {
     const id = chunk[i]!;
@@ -237,6 +246,7 @@ export async function getDevicesStatus(
         }
         break;
       } catch (err) {
+        if (isAccountError(err)) throw err;
         failures.push(`${candidate}: ${err instanceof Error ? err.message : err}`);
       }
     }
@@ -248,6 +258,14 @@ export async function getDevicesStatus(
     for (const [id, status] of chunkResult) {
       result.set(id, status);
     }
+  }
+
+  // Нестрогий перебір (усі в problematic) і пачка з одного пристрою «успішно»
+  // повертають порожньо й під час повної відмови (мережа). Це не свіжі стани.
+  if (result.size === 0) {
+    await getDeviceStatus(valid[0]!).catch((err: unknown) => {
+      if (!(err instanceof TuyaApiError && err.code === STATUS_NOT_SUPPORTED)) throw err;
+    });
   }
 
   return result;
