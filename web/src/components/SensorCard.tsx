@@ -72,6 +72,8 @@ export function SensorCard({ device }: { device: Device }) {
         </div>
       )}
 
+      {state?.readOnly && <span className="card__sub">через Home Assistant, лише читання</span>}
+
       {metrics.length === 0 && states.length === 0 && (
         <span className="card__sub">немає даних</span>
       )}

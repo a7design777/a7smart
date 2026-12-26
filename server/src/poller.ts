@@ -19,6 +19,7 @@ import {
   type HaDevice,
 } from './ha/devices.js';
 import { normalizeHa } from './ha/normalize.js';
+import { tuyaStateFromHa } from './ha/tuyaFallback.js';
 import { refreshHaExtras } from './ha/extras.js';
 import { syncTuyaHomes } from './tuyaHomes.js';
 import { getCameraProperties, buildCameraControls } from './tuya/cameras.js';
@@ -161,6 +162,8 @@ async function refreshHaCatalog(): Promise<void> {
 
 async function pollHa(
   rows: Awaited<ReturnType<typeof listEnabledDevices>>,
+  /** Tuya-пристрої, чиї стани цього циклу треба взяти з HA. */
+  fallbackRows: Awaited<ReturnType<typeof listEnabledDevices>>,
 ): Promise<Array<{ deviceId: string; key: string; value: number }>> {
   const byId = new Map(haCatalog.map((d) => [d.id, d]));
   const states = await getHaStates();
@@ -178,6 +181,20 @@ async function pollHa(
 
     for (const metric of normalized.metrics) {
       if (HISTORICAL_KEYS.has(metric.key)) {
+        readings.push({ deviceId: row.external_id, key: metric.key, value: metric.value });
+      }
+    }
+  }
+
+  for (const row of fallbackRows) {
+    const state = tuyaStateFromHa(row, haAll, states);
+    if (!state) continue;
+    stateCache.set(row.external_id, state);
+
+    // Лише клімат: потужність і енергія в HA мають інші одиниці, ніж у
+    // прямому читанні Tuya, і зіпсували б графіки.
+    for (const metric of state.metrics) {
+      if (metric.key === 'temperature' || metric.key === 'humidity') {
         readings.push({ deviceId: row.external_id, key: metric.key, value: metric.value });
       }
     }
@@ -415,7 +432,9 @@ async function pollOnce(): Promise<void> {
   const haRows = rows.filter((r) => r.provider === 'ha');
   if (isHaConfigured()) {
     try {
-      readings.push(...(await pollHa(haRows)));
+      // HA-стани не додають 'tuya' у fresh: зламана інтеграція HA виглядала б
+      // як «світла нема».
+      readings.push(...(await pollHa(haRows, fresh.has('tuya') ? [] : tuyaRows)));
       health.ha.lastError = null;
       fresh.add('ha');
     } catch (err) {

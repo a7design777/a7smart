@@ -3,6 +3,7 @@ import type { Device } from '../api';
 import { useStore } from '../store';
 import { Icon, KIND_ICON } from './Icon';
 import { Sparkline } from './Sparkline';
+import { SensorCard } from './SensorCard';
 
 /**
  * Розетка, вимикач або лампа.
@@ -16,6 +17,8 @@ export function SwitchCard({ device }: { device: Device }) {
   const state = device.state;
   const gangs = state?.gangs ?? [];
 
+  // Запасний стан із HA не має перемикачів — показуємо його як датчик.
+  if (state?.readOnly) return <SensorCard device={device} />;
   if (gangs.length === 0) return null;
 
   const powerMetric = state?.metrics.find((m) => m.key === 'power');

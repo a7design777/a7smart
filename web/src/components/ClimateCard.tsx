@@ -170,6 +170,8 @@ export function ClimateCard({ device }: { device: Device }) {
 
       {current && state?.online && <Sparkline deviceId={device.id} metricKey="temperature" />}
 
+      {state?.readOnly && <span className="card__sub">через Home Assistant, лише читання</span>}
+
       {!state?.online && <span className="card__sub">не в мережі</span>}
     </div>
   );
