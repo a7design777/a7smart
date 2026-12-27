@@ -421,6 +421,7 @@ export function getEnergyByApartment(opts: {
 export interface TopConsumer {
   device_id: string;
   name: string;
+  apartment_id: number | null;
   kwh: number;
 }
 
@@ -428,10 +429,9 @@ export interface TopConsumer {
  * Рейтинг пристроїв за спожитою енергією за період — «що споживає
  * найбільше». Той самий розрахунок інтегруванням потужності, що й
  * getEnergyByApartment, але згрупований по пристрою, а не по бакетах
- * часу, і фільтрований опційно по квартирі (null — усі).
+ * часу. Квартиру фільтрує викликач (див. кеш у routes/api.ts).
  */
 export function getTopConsumers(opts: {
-  apartmentId: number | null;
   from: Date;
   to: Date;
 }): Promise<TopConsumer[]> {
@@ -452,12 +452,12 @@ export function getTopConsumers(opts: {
     SELECT
       d.external_id AS device_id,
       d.name,
+      d.apartment_id,
       COALESCE(sum(steps.watts * steps.seconds) / 3600.0 / 1000.0, 0) AS kwh
     FROM steps
     JOIN devices d ON d.external_id = steps.device_id
     WHERE steps.seconds IS NOT NULL
-      AND (${opts.apartmentId} IS NULL OR d.apartment_id = ${opts.apartmentId})
-    GROUP BY d.external_id, d.name
+    GROUP BY d.external_id, d.name, d.apartment_id
     HAVING kwh > 0
     ORDER BY kwh DESC
   `;

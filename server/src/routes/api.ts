@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuth, verifyPassword, startSession, endSession } from '../auth.js';
 import { config } from '../config.js';
 import { pickPowerDevice } from '../presence.js';
+import { ttlCache } from '../ttlCache.js';
 import { tzOffsetMinutes, isValidTimezone } from '../timezone.js';
 import { getLocationExtras } from '../weather.js';
 import { isCameraControl, sendCameraProperty, ptzByProperties } from '../tuya/cameras.js';
@@ -51,6 +52,8 @@ import {
   assignDevice,
   renameDevice,
   getEnergyByApartment,
+  type EnergyBucket,
+  type TopConsumer,
   getTopConsumers,
   setMainApartment,
   setDeviceOrder,
@@ -538,6 +541,12 @@ const energySchema = z.object({
   days: z.coerce.number().int().min(1).max(90).default(7),
 });
 
+// Півгодини: кеш ключується періодом, тож кількість проходів по таблиці
+// замірів обмежена незалежно від того, скільки разів відкривають сторінку.
+const ENERGY_TTL_MS = 30 * 60_000;
+const energyCache = ttlCache<EnergyBucket[]>(ENERGY_TTL_MS);
+const topConsumersCache = ttlCache<TopConsumer[]>(ENERGY_TTL_MS);
+
 /**
  * Споживання по квартирах. Гранулярність підбирається під період:
  * за тиждень — по годинах, за місяць — по днях.
@@ -551,7 +560,9 @@ api.get('/energy', async (c) => {
   const from = new Date(to.getTime() - days * 24 * 3600_000);
   const bucketHours = days <= 2 ? 1 : days <= 14 ? 6 : 24;
 
-  return c.json(await getEnergyByApartment({ from, to, bucketHours }));
+  return c.json(
+    await energyCache(String(days), () => getEnergyByApartment({ from, to, bucketHours })),
+  );
 });
 
 const topConsumersSchema = z.object({
@@ -568,7 +579,12 @@ api.get('/energy/top', async (c) => {
   const to = new Date();
   const from = new Date(to.getTime() - days * 24 * 3600_000);
 
-  return c.json(await getTopConsumers({ apartmentId: apartmentId ?? null, from, to }));
+  // Один прохід на період; квартиру відбираємо вже з кешованого рейтингу,
+  // інакше кожне перемикання квартири знову читало б усю таблицю.
+  const all = await topConsumersCache(String(days), () => getTopConsumers({ from, to }));
+  return c.json(
+    apartmentId === undefined ? all : all.filter((t) => t.apartment_id === apartmentId),
+  );
 });
 
 const orderSchema = z.object({ ids: z.array(z.string().min(1)).min(1).max(500) });
