@@ -18,6 +18,7 @@ import { TuyaApiError } from '../tuya/client.js';
 import { setRemihomeProperty } from '../remihome/devices.js';
 import { isHalfDegreeDevice, toDeviceValue } from '../tuya/normalize.js';
 import { getHaExtras } from '../ha/extras.js';
+import { HaError } from '../ha/client.js';
 import { RemihomeError, isRemihomeConfigured } from '../remihome/client.js';
 import {
   GENERAL_STATES,
@@ -35,6 +36,7 @@ import {
   isStaleHaRow,
   refreshDevice,
   tryHaCommand,
+  sendVacuumCommand,
   refreshCamera,
   health,
 } from '../poller.js';
@@ -263,12 +265,12 @@ api.post('/devices/:id/command', async (c) => {
 
   const id = c.req.param('id');
 
-  // Пристрої, що існують лише в HA, лишаються тільки для читання; керування
-  // через HA стосується пристроїв Tuya (див. tryHaCommand).
-  if (getProvider(id) === 'ha') return c.json({ error: 'read_only' }, 403);
-
   try {
-    if (getProvider(id) === 'remihome') {
+    if (getProvider(id) === 'ha') {
+      // Із власних пристроїв HA керується лише пилосос, решта — читання.
+      const sent = await sendVacuumCommand(id, parsed.data.code, parsed.data.value);
+      if (!sent) return c.json({ error: 'read_only' }, 403);
+    } else if (getProvider(id) === 'remihome') {
       // Remihome приймає значення завжди рядком — навіть температуру.
       await setRemihomeProperty(id, parsed.data.code, String(parsed.data.value));
     } else {
@@ -304,6 +306,9 @@ api.post('/devices/:id/command', async (c) => {
     }
     if (err instanceof RemihomeError) {
       return c.json({ error: 'remihome_error', message: err.message }, 502);
+    }
+    if (err instanceof HaError) {
+      return c.json({ error: 'ha_error', message: err.message }, 502);
     }
     throw err;
   }

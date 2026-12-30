@@ -12,6 +12,7 @@ import { normalizeRemihome } from './remihome/normalize.js';
 import { getThermostatSchedule } from './remihome/schedule.js';
 import { isHaConfigured, haCallService } from './ha/client.js';
 import { planHaCommand } from './ha/control.js';
+import { planVacuumCommand } from './ha/vacuum.js';
 import {
   listHaDevices,
   getHaStates,
@@ -490,7 +491,6 @@ export function startPoller(): void {
     () => {
       pruneReadings(90).catch((err) => console.error('[prune]', err));
       prunePresence(730).catch((err: unknown) => console.error('[prune]', err));
-      prunePresence(730).catch((err) => console.error('[prune]', err));
     },
     24 * 60 * 60 * 1000,
   );
@@ -511,6 +511,34 @@ export async function syncDevices(): Promise<number> {
   // Решта оновилась, але про відмову Tuya користувач має дізнатися.
   if (tuyaError) throw tuyaError;
   return tuyaCatalog.length + remihomeCatalog.length + haCatalog.length;
+}
+
+/**
+ * Команда пилососу, що існує лише в HA. false — команда не підходить цьому
+ * пристрою; тоді нічого не надсилається. Запасного шляху немає.
+ */
+export async function sendVacuumCommand(
+  deviceId: string,
+  code: string,
+  value: string | number | boolean,
+): Promise<boolean> {
+  const entityId = haCatalog
+    .find((d) => d.id === deviceId)
+    ?.entities.find((e) => e.startsWith('vacuum.'));
+  if (!entityId) return false;
+  const state = (await getHaStates()).get(entityId);
+  const plan = state ? planVacuumCommand(state, code, value) : null;
+  if (!plan) return false;
+  await haCallService(plan);
+
+  // Хмара пилососа підтверджує новий стан не одразу, а наступне опитування
+  // аж за кілька хвилин. HA локальний, тож перечитати ще двічі нічого не коштує.
+  for (const delay of [5_000, 20_000]) {
+    setTimeout(() => {
+      refreshDevice(deviceId).catch((err: unknown) => console.warn('[vacuum]', err));
+    }, delay).unref();
+  }
+  return true;
 }
 
 /**

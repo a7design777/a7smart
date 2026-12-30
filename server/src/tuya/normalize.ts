@@ -1,4 +1,5 @@
 import type { TuyaStatusItem, TuyaDevice } from './devices.js';
+import type { VacuumInfo } from '../ha/vacuum.js';
 
 /**
  * Переклад сирих Tuya-datapoint-ів у доменну модель дашборда.
@@ -75,6 +76,8 @@ export interface NormalizedDevice {
   readOnly?: boolean;
   /** Налаштування-перемикачі камери (рух, сирена, запис…): не «живлення», тому окремо від gangs. */
   controls?: Gang[];
+  /** Кнопки робота-пилососа (лише пристрої HA). */
+  vacuum?: VacuumInfo;
   /** Тижневий розклад термостата (лише Remihome, лише читання). */
   schedule?: ScheduleSlot[];
 }

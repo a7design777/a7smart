@@ -153,9 +153,12 @@ REST API HA: `GET /api/states` (усі стани одним запитом) і 
 у `HA_TOKEN`; HA_URL — тунель (Cloudflare Tunnel), за потреби з Access
 service-token заголовками. Один пристрій HA = один пристрій a7smart; числові
 `sensor` → метрики (ключ із `device_class`), решта сутностей → текстові стани.
+Виняток із «лише читання» — пилосос (`server/src/ha/vacuum.ts`): кнопки
+будуються з `supported_features` сутності, сервіси — з явного списку в
+`client.ts`; `HA_CONTROL` на це не впливає.
 Службові пристрої HA (виробник «Home Assistant») відфільтровуються —
-**перевірити `npm run ha:probe` на живому HA**. Керування через HA ще не
-реалізоване: `/command` для таких пристроїв віддає 403 `read_only`.
+**перевірити `npm run ha:probe` на живому HA**. Решта пристроїв HA не
+керуються: `/command` віддає 403 `read_only`.
 Відмова HA, як і Remihome, не валить Tuya (`/api/health` → `ha`).
 
 ---

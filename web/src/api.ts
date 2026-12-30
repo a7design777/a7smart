@@ -49,6 +49,12 @@ export interface DeviceState {
   ptz: boolean;
   /** Стан узято з HA, бо Tuya недоступна: керування немає. */
   readOnly?: boolean;
+  vacuum?: {
+    actions: Array<'start' | 'pause' | 'stop' | 'return_to_base' | 'locate'>;
+    fanSpeed: string | null;
+    fanSpeeds: string[];
+    battery: number | null;
+  };
   /** Налаштування-перемикачі камери (рух, сирена, запис…). */
   controls?: Gang[];
   /** Тижневий розклад термостата (Remihome), лише для показу. */

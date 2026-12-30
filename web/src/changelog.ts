@@ -10,6 +10,13 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.0',
+    date: '30 грудня 2026',
+    items: [
+      'Пилосос: кнопки запуску, паузи, повернення на базу та пошуку, вибір потужності й заряд (показуються лише ті, що підтримує сам пилосос)',
+    ],
+  },
+  {
     version: '1.9',
     date: '8 грудня 2026',
     items: [
