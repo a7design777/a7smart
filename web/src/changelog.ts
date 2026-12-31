@@ -10,6 +10,14 @@ export interface ChangelogEntry {
  */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '2.0',
+    date: '31 грудня 2026',
+    items: [
+      'Відео камер, доданих у Home Assistant, тепер іде через нього і не витрачає квоту Tuya',
+      'Якщо камера не відкривається, замість «502» видно причину',
+    ],
+  },
+  {
     version: '1.9',
     date: '8 грудня 2026',
     items: [

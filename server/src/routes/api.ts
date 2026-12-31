@@ -18,6 +18,8 @@ import { TuyaApiError } from '../tuya/client.js';
 import { setRemihomeProperty } from '../remihome/devices.js';
 import { isHalfDegreeDevice, toDeviceValue } from '../tuya/normalize.js';
 import { getHaExtras } from '../ha/extras.js';
+import { isHaConfigured } from '../ha/client.js';
+import { fetchHaHls, haCameraStreamPath } from '../ha/stream.js';
 import { RemihomeError, isRemihomeConfigured } from '../remihome/client.js';
 import {
   GENERAL_STATES,
@@ -37,6 +39,7 @@ import {
   tryHaCommand,
   refreshCamera,
   health,
+  haCameraEntities,
 } from '../poller.js';
 import {
   listApartments,
@@ -404,11 +407,43 @@ api.put('/remihome/thermostats/:id/schedule', async (c) => {
   }
 });
 
+/** Плейлисти й сегменти потоку з HA. Доступ — лише після входу. */
+api.get('/cameras/ha-hls/*', async (c) => {
+  if (!isHaConfigured()) return c.notFound();
+  const url = new URL(c.req.url);
+  try {
+    const res = await fetchHaHls(url.pathname.replace(/^.*?\/cameras\/ha-hls\//, ''), url.search);
+    return res ?? c.notFound();
+  } catch (err) {
+    console.warn('[camera] потік HA обірвався:', err instanceof Error ? err.message : err);
+    return c.json({ error: 'ha_error', message: 'HA не віддав фрагмент потоку' }, UPSTREAM_FAILED);
+  }
+});
+
 /**
  * URL потоку видається на короткий час, тому фронтенд запитує його
  * щоразу при відкритті камери. Кешувати не можна.
  */
 api.get('/cameras/:id/stream', async (c) => {
+  // Спершу HA: він не витрачає квоту Tuya. Не вийшло — пробуємо хмару напряму.
+  let haFailure = '';
+  if (isHaConfigured()) {
+    try {
+      for (const entityId of await haCameraEntities(c.req.param('id'))) {
+        try {
+          const path = await haCameraStreamPath(entityId);
+          return c.json({ url: `/api/cameras/ha-hls/${path}`, expire: null });
+        } catch (err) {
+          haFailure = err instanceof Error ? err.message : String(err);
+          console.warn(`[camera] HA не віддав потік ${entityId}:`, haFailure);
+        }
+      }
+    } catch (err) {
+      haFailure = err instanceof Error ? err.message : String(err);
+      console.warn('[camera] не вдалося знайти камеру в HA:', haFailure);
+    }
+  }
+
   try {
     const stream = await allocateCameraStream(c.req.param('id'), 'hls');
     return c.json({ url: stream.url, expire: stream.expire ?? null });
@@ -431,7 +466,9 @@ api.get('/cameras/:id/stream', async (c) => {
           {
             error: 'tuya_error',
             code: err.code,
-            message: 'Tuya не відповідає на запити: вичерпана квота або прострочений IoT Core (iot.tuya.com).',
+            message:
+              'Tuya не відповідає на запити: вичерпана квота або прострочений IoT Core (iot.tuya.com).' +
+              (haFailure ? ` Home Assistant теж не віддав потік: ${haFailure}` : ''),
           },
           UPSTREAM_FAILED,
         );

@@ -147,6 +147,34 @@ export function isStaleHaRow(row: { external_id: string; provider: Provider }): 
   );
 }
 
+/**
+ * Сутності `camera.*` у HA для Tuya-камери, у порядку спроб.
+ *
+ * Спершу камера, названа так само, як пристрій в a7smart: таку додають у HA
+ * вручну (Generic Camera поверх аддона), коли інтеграція Tuya не дає потоку.
+ * Потім камера самої інтеграції Tuya.
+ */
+export async function haCameraEntities(tuyaId: string): Promise<string[]> {
+  const name = (await listEnabledDevices())
+    .find((r) => r.external_id === tuyaId)
+    ?.name.trim()
+    .toLowerCase();
+  const named = name
+    ? [...(await getHaStates()).values()]
+        .filter(
+          (s) =>
+            s.entity_id.startsWith('camera.') &&
+            String(s.attributes.friendly_name ?? '').trim().toLowerCase() === name,
+        )
+        .map((s) => s.entity_id)
+    : [];
+  const linked = haAll
+    .filter((d) => d.tuyaId === tuyaId)
+    .flatMap((d) => d.entities)
+    .filter((e) => e.startsWith('camera.'));
+  return [...new Set([...named, ...linked])];
+}
+
 /** Каталог HA. Як і Remihome, його відмова не має заважати Tuya. */
 async function refreshHaCatalog(): Promise<void> {
   try {
