@@ -65,6 +65,12 @@ import {
 
 export const api = new Hono();
 
+/**
+ * Відмова Tuya чи Remihome. Не 502: сайт стоїть за Cloudflare, а той замінює
+ * тіло відповідей 502/504 своєю сторінкою, і причина не доходить до інтерфейсу.
+ */
+const UPSTREAM_FAILED = 424;
+
 // ── Публічні ────────────────────────────────────────────────────────────────
 
 const loginSchema = z.object({ password: z.string().min(1) });
@@ -300,10 +306,10 @@ api.post('/devices/:id/command', async (c) => {
     return c.json({ ok: true, state: getCachedState(id) });
   } catch (err) {
     if (err instanceof TuyaApiError) {
-      return c.json({ error: 'tuya_error', code: err.code, message: err.tuyaMessage }, 502);
+      return c.json({ error: 'tuya_error', code: err.code, message: err.tuyaMessage }, UPSTREAM_FAILED);
     }
     if (err instanceof RemihomeError) {
-      return c.json({ error: 'remihome_error', message: err.message }, 502);
+      return c.json({ error: 'remihome_error', message: err.message }, UPSTREAM_FAILED);
     }
     throw err;
   }
@@ -314,7 +320,7 @@ api.post('/devices/:id/command', async (c) => {
 /** Перехоплює помилки порталу так само, як /command. */
 function remihomeFailure(c: import('hono').Context, err: unknown) {
   if (err instanceof RemihomeError) {
-    return c.json({ error: 'remihome_error', message: err.message }, 502);
+    return c.json({ error: 'remihome_error', message: err.message }, UPSTREAM_FAILED);
   }
   throw err;
 }
@@ -417,10 +423,20 @@ api.get('/cameras/:id/stream', async (c) => {
             code: err.code,
             message: 'Tuya не віддає потік цієї камери через API (старий тип). Дивіться у Smart Life.',
           },
-          502,
+          UPSTREAM_FAILED,
         );
       }
-      return c.json({ error: 'tuya_error', code: err.code, message: err.tuyaMessage }, 502);
+      if (err.isAccountProblem) {
+        return c.json(
+          {
+            error: 'tuya_error',
+            code: err.code,
+            message: 'Tuya не відповідає на запити: вичерпана квота або прострочений IoT Core (iot.tuya.com).',
+          },
+          UPSTREAM_FAILED,
+        );
+      }
+      return c.json({ error: 'tuya_error', code: err.code, message: err.tuyaMessage }, UPSTREAM_FAILED);
     }
     throw err;
   }
@@ -453,7 +469,7 @@ api.post('/cameras/:id/ptz', async (c) => {
   } catch (err) {
     console.warn('[ptz] не вдалося:', c.req.param('id'), parsed.data.direction, err instanceof Error ? err.message : err);
     if (err instanceof TuyaApiError) {
-      return c.json({ error: 'tuya_error', code: err.code, message: err.tuyaMessage }, 502);
+      return c.json({ error: 'tuya_error', code: err.code, message: err.tuyaMessage }, UPSTREAM_FAILED);
     }
     throw err;
   }
