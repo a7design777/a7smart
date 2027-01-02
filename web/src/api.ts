@@ -300,9 +300,18 @@ export interface Scene {
   icon: string | null;
   sort_order: number;
   actions: SceneAction[];
+  schedule: SceneSchedule | null;
+}
+
+export interface SceneSchedule {
+  /** «HH:MM» за місцевим часом квартири. */
+  time: string;
+  /** 0 = понеділок … 6 = неділя. */
+  days: number[];
 }
 
 export interface SceneInput {
+  schedule: SceneSchedule | null;
   name: string;
   apartmentId: number | null;
   actions: SceneAction[];

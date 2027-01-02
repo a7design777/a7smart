@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useStore } from '../store';
 import { Icon } from './Icon';
-import type { Device, Scene, SceneAction } from '../api';
+import type { Device, Scene, SceneAction, SceneSchedule } from '../api';
 
 /**
  * Сценарії: іменований набір дій, що виконується однією кнопкою.
  *
- * Розкладів і тригерів тут немає — це ручні сценарії. Автоматизації за
- * часом чи подією потребують окремого рушія на сервері, і змішувати їх
- * сюди означало б закласти складність наперед.
+ * Запускаються кнопкою або за розкладом (час і дні тижня). Тригерів за
+ * подією немає.
  *
  * `devices` приходить від App уже відфільтрованим під активну квартиру
  * (або повний список для «Усі») — тому редактор сценарію без додаткової
@@ -91,6 +90,7 @@ export function ScenesView({
                 </span>
                 <span className="card__sub">{scene.actions.length} дій</span>
               </div>
+              {scene.schedule && <span className="card__sub">{scheduleText(scene.schedule)}</span>}
               <div className="dropzone__actions" style={{ margin: 0 }}>
                 <button
                   type="button"
@@ -163,7 +163,34 @@ function availableActions(device: Device): Array<{ action: SceneAction; label: s
     }
   }
 
+  for (const action of state.vacuum?.actions ?? []) {
+    if (action === 'locate') continue;
+    out.push({
+      action: { device_id: device.id, code: 'vacuum', value: action, value_type: 'string' },
+      label: VACUUM_LABELS[action],
+    });
+  }
+  for (const speed of state.vacuum?.fanSpeeds ?? []) {
+    out.push({
+      action: { device_id: device.id, code: 'fan_speed', value: speed, value_type: 'string' },
+      label: `Потужність: ${speed}`,
+    });
+  }
+
   return out;
+}
+
+const VACUUM_LABELS = {
+  start: 'Почати прибирання',
+  pause: 'Пауза',
+  stop: 'Зупинити',
+  return_to_base: 'На базу',
+} as const;
+
+const DAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+
+function scheduleText({ time, days }: SceneSchedule): string {
+  return `${time} · ${days.length === 7 ? 'щодня' : days.map((d) => DAYS[d]).join(' ')}`;
 }
 
 function SceneEditor({
@@ -181,6 +208,7 @@ function SceneEditor({
   const [name, setName] = useState(scene?.name ?? '');
   const [actions, setActions] = useState<SceneAction[]>(scene?.actions ?? []);
   const [busy, setBusy] = useState(false);
+  const [schedule, setSchedule] = useState<SceneSchedule | null>(scene?.schedule ?? null);
 
   const byId = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
 
@@ -205,7 +233,13 @@ function SceneEditor({
     if (!trimmed) return;
     setBusy(true);
     try {
-      await saveScene(scene?.id ?? null, { name: trimmed, apartmentId, actions });
+      await saveScene(scene?.id ?? null, {
+        name: trimmed,
+        // Наявний сценарій лишається у своїй квартирі, навіть якщо відкрито «Усі».
+        apartmentId: scene ? scene.apartment_id : apartmentId,
+        actions,
+        schedule,
+      });
       onDone();
     } finally {
       setBusy(false);
@@ -222,13 +256,56 @@ function SceneEditor({
           placeholder="Назва сценарію"
           maxLength={60}
         />
-        <button type="button" className="primary-btn" disabled={busy || !name.trim()} onClick={() => void save()}>
+        <button type="button" className="primary-btn" disabled={busy || !name.trim() || schedule?.days.length === 0 || schedule?.time === ''} onClick={() => void save()}>
           Зберегти
         </button>
         <button type="button" className="ghost-btn" onClick={onDone}>
           Скасувати
         </button>
       </div>
+
+      <h2 className="section-title">Розклад</h2>
+      <label className="row" style={{ marginBottom: 8 }}>
+        <input
+          type="checkbox"
+          checked={schedule !== null}
+          onChange={(e) =>
+            setSchedule(e.target.checked ? { time: '09:00', days: [0, 1, 2, 3, 4, 5, 6] } : null)
+          }
+        />
+        Запускати за розкладом
+      </label>
+      {schedule && (
+        <div className="schedule-editor__days" style={{ marginBottom: 14 }}>
+          <input
+            type="time"
+            aria-label="Час запуску"
+            value={schedule.time}
+            onChange={(e) => setSchedule({ ...schedule, time: e.target.value })}
+          />
+          <div className="segmented" role="group" aria-label="Дні тижня">
+            {DAYS.map((label, day) => (
+              <button
+                key={label}
+                type="button"
+                className="segmented__item"
+                aria-pressed={schedule.days.includes(day)}
+                onClick={() =>
+                  setSchedule({
+                    ...schedule,
+                    days: schedule.days.includes(day)
+                      ? schedule.days.filter((d) => d !== day)
+                      : [...schedule.days, day].sort(),
+                  })
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="card__sub">За місцевим часом квартири.</span>
+        </div>
+      )}
 
       <h2 className="section-title">Дії ({actions.length})</h2>
       {actions.length === 0 ? (

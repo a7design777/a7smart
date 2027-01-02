@@ -6,6 +6,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { config, isProd } from './config.js';
 import { api } from './routes/api.js';
 import { startPoller, stopPoller } from './poller.js';
+import { startScheduler, stopScheduler } from './scheduler.js';
 import { sql } from './db/client.js';
 
 const app = new Hono();
@@ -45,11 +46,13 @@ const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {
 });
 
 startPoller();
+startScheduler();
 
 /** Коректне завершення: Traefik має встигнути зняти контейнер з балансування. */
 async function shutdown(signal: string) {
   console.log(`${signal} — завершення роботи`);
   stopPoller();
+  stopScheduler();
   server.close();
   await sql.end().catch(() => undefined);
   process.exit(0);

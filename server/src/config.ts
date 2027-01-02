@@ -48,6 +48,14 @@ const schema = z.object({
     .default('0')
     .transform((v) => v === '1'),
 
+  // Сповіщення в Telegram — необов'язково. Без обох значень вимкнені.
+  TELEGRAM_BOT_TOKEN: blankToUndefined(z.string().min(1).optional()),
+  TELEGRAM_CHAT_ID: blankToUndefined(z.string().min(1).optional()),
+
+  // Як часто перечитувати HA, мс. HA локальний і квоти не має; у D1 на цій
+  // частоті нічого не пишеться.
+  HA_POLL_INTERVAL_MS: z.coerce.number().int().min(30_000).default(60_000),
+
   // Один спільний пароль на сім'ю — мультитенантності не передбачено.
   APP_PASSWORD_HASH: z.string().min(1, 'APP_PASSWORD_HASH порожній'),
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET має бути ≥32 символів'),

@@ -28,6 +28,7 @@ import {
   setThermostatSchedule,
 } from '../remihome/control.js';
 import { runScene } from '../scenes.js';
+import { notifyHealth } from '../notify/index.js';
 import {
   getAllCachedStates,
   getCachedState,
@@ -121,6 +122,7 @@ api.get('/health', (c) =>
     // корисно бачити окремо: він може відвалитися незалежно від Tuya.
     remihome: health.remihome,
     ha: { ...health.ha, control: config.HA_CONTROL },
+    telegram: notifyHealth,
   }),
 );
 
@@ -619,6 +621,13 @@ const sceneSchema = z.object({
       }),
     )
     .max(50),
+  schedule: z
+    .object({
+      time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+    })
+    .nullable()
+    .optional(),
 });
 
 api.get('/scenes', async (c) => c.json(await listScenes()));
@@ -630,6 +639,7 @@ api.post('/scenes', async (c) => {
     name: parsed.data.name,
     apartmentId: parsed.data.apartmentId,
     actions: parsed.data.actions,
+    schedule: parsed.data.schedule,
   });
   return c.json({ id }, 201);
 });
@@ -642,6 +652,7 @@ api.put('/scenes/:id', async (c) => {
     name: parsed.data.name,
     apartmentId: parsed.data.apartmentId,
     actions: parsed.data.actions,
+    schedule: parsed.data.schedule,
   });
   return c.json({ ok: true });
 });
