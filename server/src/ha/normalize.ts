@@ -1,11 +1,12 @@
 import type { NormalizedDevice, Metric, StateFlag } from '../tuya/normalize.js';
 import type { HaState } from './client.js';
 import type { HaDevice } from './devices.js';
+import { describeVacuum, type VacuumInfo } from './vacuum.js';
 
 /**
  * Нормалізація Home Assistant → доменна модель.
  *
- * Поки що HA — джерело ЛИШЕ для читання: числові сенсори стають
+ * Пристрої HA лише читаються (виняток — пилосос, див. vacuum.ts): числові сенсори стають
  * показниками, решта сутностей (binary_sensor, switch, light, climate…) —
  * текстовими станами. Керованих елементів (gangs/options/target) немає,
  * тому тип завжди `sensor`: пустий перемикач у UI був би оманливим.
@@ -130,6 +131,7 @@ export function normalizeHa(
   const usedKeys = new Set<string>();
   let seen = 0;
   let unavailable = 0;
+  let vacuum: VacuumInfo | undefined;
 
   for (const entityId of device.entities) {
     const state = states.get(entityId);
@@ -164,6 +166,8 @@ export function normalizeHa(
       continue;
     }
 
+    if (domain === 'vacuum') vacuum = describeVacuum(state);
+
     flags.push({
       code: entityId,
       key: OBJECT_ID(entityId),
@@ -186,5 +190,6 @@ export function normalizeHa(
     states: flags,
     options: [],
     ptz: false,
+    ...(vacuum ? { vacuum } : {}),
   };
 }

@@ -1,11 +1,11 @@
 import { config } from '../config.js';
 
 /**
- * Клієнт Home Assistant (REST API) — лише читання.
+ * Клієнт Home Assistant (REST API): читання та обмежене керування.
  *
  * Авторизація — long-lived access token. Токен краще створити окремим
- * користувачем HA з мінімальними правами. Жодних викликів /api/services
- * тут немає навмисно: керування через HA вмикається окремим кроком.
+ * користувачем HA з мінімальними правами. Сервіси викликаються лише з
+ * явного списку нижче.
  *
  * HA живе в локальній мережі, а сервер a7smart — на VPS, тому HA_URL
  * зазвичай указує на Cloudflare Tunnel. Якщо тунель закрито Cloudflare
@@ -106,6 +106,7 @@ const CONTROL_ALLOWLIST: Record<string, readonly string[]> = {
   switch: ['turn_on', 'turn_off'],
   light: ['turn_on', 'turn_off'],
   climate: ['turn_on', 'turn_off', 'set_temperature'],
+  vacuum: ['start', 'pause', 'stop', 'return_to_base', 'locate', 'set_fan_speed'],
 };
 
 export interface HaServiceCall {
@@ -114,6 +115,8 @@ export interface HaServiceCall {
   entityId: string;
   /** Лише для climate.set_temperature. */
   temperature?: number;
+  /** Лише для vacuum.set_fan_speed. */
+  fanSpeed?: string;
 }
 
 /** Виклик сервісу HA з allowlist. Усе інше відхиляється ще до запиту. */
@@ -132,6 +135,10 @@ export async function haCallService(call: HaServiceCall): Promise<void> {
       throw new HaError('Температура поза межами 5–35 °C');
     }
     body.temperature = call.temperature;
+  }
+  if (call.service === 'set_fan_speed') {
+    if (!call.fanSpeed) throw new HaError('Не задано швидкість');
+    body.fan_speed = call.fanSpeed;
   }
 
   await request(`/api/services/${call.domain}/${call.service}`, {

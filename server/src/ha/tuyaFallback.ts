@@ -46,5 +46,5 @@ export function tuyaStateFromHa(
     for (const m of state.metrics) if (m.key === 'temperature') m.value /= 2;
   }
 
-  return { ...state, kind: row.kind as DeviceKind, readOnly: true };
+  return { ...state, kind: row.kind as DeviceKind, readOnly: true, vacuum: undefined };
 }

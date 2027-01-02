@@ -12,6 +12,7 @@ import { normalizeRemihome } from './remihome/normalize.js';
 import { getThermostatSchedule } from './remihome/schedule.js';
 import { isHaConfigured, haCallService } from './ha/client.js';
 import { planHaCommand } from './ha/control.js';
+import { planVacuumCommand } from './ha/vacuum.js';
 import {
   listHaDevices,
   getHaStates,
@@ -24,6 +25,8 @@ import { refreshHaExtras } from './ha/extras.js';
 import { syncTuyaHomes } from './tuyaHomes.js';
 import { getCameraProperties, buildCameraControls } from './tuya/cameras.js';
 import { pickPowerDevice } from './presence.js';
+import { snapshot } from './notify/alerts.js';
+import { notify } from './notify/index.js';
 import {
   listEnabledDevices,
   listTuyaDeviceIds,
@@ -399,6 +402,55 @@ async function recordPresence(
   }
 }
 
+/** Тривоги за кешем станів; `fresh` — провайдери, що відповіли в цьому циклі. */
+function checkAlerts(fresh: ReadonlySet<string>): Promise<void> {
+  return notify(async () => {
+    const rows = (await listEnabledDevices()).filter((r) => !isStaleHaRow(r));
+    const apartments = await listApartments();
+    const names = new Map(apartments.map((a) => [a.id, a.name]));
+    const sources = new Set(apartments.map((a) => pickPowerDevice(a, rows)?.device.external_id));
+    return snapshot(
+      rows.map((r) => ({
+        id: r.external_id,
+        name: r.name,
+        provider: r.provider,
+        apartment: r.apartment_id === null ? null : (names.get(r.apartment_id) ?? null),
+        state: stateCache.get(r.external_id) ?? null,
+        powerSource: sources.has(r.external_id),
+      })),
+      fresh,
+      // Один невдалий замір — ще не відключення.
+      config.POLL_INTERVAL_MS - 30_000,
+    );
+  });
+}
+
+let tuyaOk = true;
+let haBusy = false;
+
+/**
+ * Швидке опитування лише HA: він локальний і квоти не має. Заміри в D1 тут
+ * не пишуться — історія лишається з основним циклом.
+ */
+async function pollHaFast(): Promise<void> {
+  if (haBusy || !haCatalogLoaded) return;
+  haBusy = true;
+  try {
+    const rows = await listEnabledDevices();
+    await pollHa(
+      rows.filter((r) => r.provider === 'ha'),
+      tuyaOk ? [] : rows.filter((r) => r.provider === 'tuya'),
+    );
+    health.ha.lastError = null;
+    await checkAlerts(new Set(['ha']));
+  } catch (err) {
+    health.ha.lastError = err instanceof Error ? err.message : String(err);
+    console.error('[ha] швидке опитування не вдалося:', health.ha.lastError);
+  } finally {
+    haBusy = false;
+  }
+}
+
 async function pollOnce(): Promise<void> {
   const fullRefresh = cycle % CATALOG_REFRESH_EVERY === 0;
   cycle++;
@@ -457,8 +509,10 @@ async function pollOnce(): Promise<void> {
     }
   }
 
+  tuyaOk = fresh.has('tuya');
   await insertReadings(readings);
   await recordPresence(rows, fresh);
+  await checkAlerts(fresh);
   health.lastPollAt = new Date();
   if (tuyaError) {
     reportTuyaError(tuyaError);
@@ -472,6 +526,7 @@ async function pollOnce(): Promise<void> {
 
 let timer: NodeJS.Timeout | null = null;
 let pruneTimer: NodeJS.Timeout | null = null;
+let haTimer: NodeJS.Timeout | null = null;
 
 export function startPoller(): void {
   const run = () => {
@@ -484,13 +539,15 @@ export function startPoller(): void {
 
   run();
   timer = setInterval(run, config.POLL_INTERVAL_MS);
+  if (isHaConfigured()) {
+    haTimer = setInterval(() => void pollHaFast(), config.HA_POLL_INTERVAL_MS);
+  }
 
   // Сирі точки старші за 90 днів не потрібні — графіки будуються з агрегатів.
   pruneTimer = setInterval(
     () => {
       pruneReadings(90).catch((err) => console.error('[prune]', err));
       prunePresence(730).catch((err: unknown) => console.error('[prune]', err));
-      prunePresence(730).catch((err) => console.error('[prune]', err));
     },
     24 * 60 * 60 * 1000,
   );
@@ -499,6 +556,7 @@ export function startPoller(): void {
 export function stopPoller(): void {
   if (timer) clearInterval(timer);
   if (pruneTimer) clearInterval(pruneTimer);
+  if (haTimer) clearInterval(haTimer);
 }
 
 /** Ручна синхронізація каталогу з UI. */
@@ -511,6 +569,34 @@ export async function syncDevices(): Promise<number> {
   // Решта оновилась, але про відмову Tuya користувач має дізнатися.
   if (tuyaError) throw tuyaError;
   return tuyaCatalog.length + remihomeCatalog.length + haCatalog.length;
+}
+
+/**
+ * Команда пилососу, що існує лише в HA. false — команда не підходить цьому
+ * пристрою; тоді нічого не надсилається. Запасного шляху немає.
+ */
+export async function sendVacuumCommand(
+  deviceId: string,
+  code: string,
+  value: string | number | boolean,
+): Promise<boolean> {
+  const entityId = haCatalog
+    .find((d) => d.id === deviceId)
+    ?.entities.find((e) => e.startsWith('vacuum.'));
+  if (!entityId) return false;
+  const state = (await getHaStates()).get(entityId);
+  const plan = state ? planVacuumCommand(state, code, value) : null;
+  if (!plan) return false;
+  await haCallService(plan);
+
+  // Хмара пилососа підтверджує новий стан не одразу, а наступне опитування
+  // аж за кілька хвилин. HA локальний, тож перечитати ще двічі нічого не коштує.
+  for (const delay of [5_000, 20_000]) {
+    setTimeout(() => {
+      refreshDevice(deviceId).catch((err: unknown) => console.warn('[vacuum]', err));
+    }, delay).unref();
+  }
+  return true;
 }
 
 /**

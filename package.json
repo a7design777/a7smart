@@ -16,6 +16,7 @@
     "start": "node server/dist/index.js",
     "typecheck": "npm run typecheck --workspace server && npm run typecheck --workspace web",
     "lint": "eslint .",
+    "test": "npm run test --workspace server",
     "db:migrate": "npm run migrate --workspace server",
     "tuya:probe": "npm run probe --workspace server",
     "status": "npm run status --workspace server",

@@ -49,6 +49,12 @@ export interface DeviceState {
   ptz: boolean;
   /** Стан узято з HA, бо Tuya недоступна: керування немає. */
   readOnly?: boolean;
+  vacuum?: {
+    actions: Array<'start' | 'pause' | 'stop' | 'return_to_base' | 'locate'>;
+    fanSpeed: string | null;
+    fanSpeeds: string[];
+    battery: number | null;
+  };
   /** Налаштування-перемикачі камери (рух, сирена, запис…). */
   controls?: Gang[];
   /** Тижневий розклад термостата (Remihome), лише для показу. */
@@ -294,9 +300,18 @@ export interface Scene {
   icon: string | null;
   sort_order: number;
   actions: SceneAction[];
+  schedule: SceneSchedule | null;
+}
+
+export interface SceneSchedule {
+  /** «HH:MM» за місцевим часом квартири. */
+  time: string;
+  /** 0 = понеділок … 6 = неділя. */
+  days: number[];
 }
 
 export interface SceneInput {
+  schedule: SceneSchedule | null;
   name: string;
   apartmentId: number | null;
   actions: SceneAction[];

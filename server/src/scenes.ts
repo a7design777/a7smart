@@ -1,6 +1,6 @@
 import { sendCommands } from './tuya/devices.js';
 import { setRemihomeProperty } from './remihome/devices.js';
-import { getProvider, refreshDevice } from './poller.js';
+import { getProvider, refreshDevice, sendVacuumCommand } from './poller.js';
 import type { SceneAction } from './db/queries.js';
 
 export interface ActionResult {
@@ -40,9 +40,11 @@ export async function runScene(actions: SceneAction[]): Promise<ActionResult[]> 
     const value = decode(action);
     try {
       if (getProvider(action.device_id) === 'ha') {
-        throw new Error('Пристрої Home Assistant поки лише для читання');
-      }
-      if (getProvider(action.device_id) === 'remihome') {
+        // Із пристроїв HA керується лише пилосос.
+        if (!(await sendVacuumCommand(action.device_id, action.code, value))) {
+          throw new Error('Цей пристрій Home Assistant не виконує такої команди');
+        }
+      } else if (getProvider(action.device_id) === 'remihome') {
         await setRemihomeProperty(action.device_id, action.code, String(value));
       } else {
         await sendCommands(action.device_id, [{ code: action.code, value }]);

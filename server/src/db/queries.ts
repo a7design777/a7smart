@@ -1,4 +1,5 @@
-import { sql, insertValues, chunkForD1 } from './client.js';
+import { sql, insertValues, chunkForD1, type Sql } from './client.js';
+import type { Schedule } from '../schedule.js';
 import type { DeviceKind } from '../tuya/normalize.js';
 
 export type Provider = 'tuya' | 'remihome' | 'ha';
@@ -146,6 +147,7 @@ export async function deleteApartment(id: number): Promise<void> {
   invalidateApartmentsCache();
   // ON DELETE SET NULL повертає пристрої в «Без квартири».
   invalidateDevicesCache();
+  scenesCache = null;
 }
 
 /** Прив'язати пристрій до квартири. null — прибрати прив'язку. */
@@ -480,10 +482,56 @@ export interface SceneRow {
   icon: string | null;
   sort_order: number;
   actions: SceneAction[];
+  schedule: Schedule | null;
+  /** Місцева дата останнього запуску за розкладом. */
+  lastRun: string | null;
+}
+
+/** Розклади в пам'яті: планувальник заглядає сюди двічі на хвилину. */
+type Scheduled = { schedule: Schedule; lastRun: string | null };
+let scenesCache: SceneRow[] | null = null;
+
+async function loadSchedules(): Promise<Map<number, Scheduled>> {
+  try {
+    const rows = await sql<Array<{ scene_id: number; time: string; days: string; last_run: string | null }>>`
+      SELECT scene_id, time, days, last_run FROM scene_schedules
+    `;
+    return new Map(
+      rows.map((r) => [
+        r.scene_id,
+        { schedule: { time: r.time, days: JSON.parse(r.days) as number[] }, lastRun: r.last_run },
+      ]),
+    );
+  } catch (err) {
+    // Міграцію 008 ще не застосовано — сценарії працюють без розкладів.
+    if (err instanceof Error && err.message.includes('no such table')) return new Map();
+    throw err;
+  }
+}
+
+export async function markSceneRun(id: number, date: string): Promise<void> {
+  await sql`UPDATE scene_schedules SET last_run = ${date} WHERE scene_id = ${id}`;
+  scenesCache = null;
+}
+
+/** undefined — розклад не чіпати, null — прибрати. */
+async function saveSchedule(tx: Sql, id: number, schedule: Schedule | null | undefined): Promise<void> {
+  if (schedule === undefined) return;
+  if (schedule === null) {
+    await tx`DELETE FROM scene_schedules WHERE scene_id = ${id}`.catch((err: unknown) => {
+      if (!(err instanceof Error && err.message.includes('no such table'))) throw err;
+    });
+    return;
+  }
+  await tx`
+    INSERT INTO scene_schedules (scene_id, time, days)
+    VALUES (${id}, ${schedule.time}, ${JSON.stringify(schedule.days)})
+    ON CONFLICT (scene_id) DO UPDATE SET time = excluded.time, days = excluded.days
+  `;
 }
 
 /** Рядок, як його реально повертає D1: `actions` — JSON-текст, не масив. */
-type RawSceneRow = Omit<SceneRow, 'actions'> & { actions: string };
+type RawSceneRow = Omit<SceneRow, 'actions' | 'schedule' | 'lastRun'> & { actions: string };
 
 /**
  * Сценарії разом із діями. Агрегація в SQL, а не окремим запитом на
@@ -496,6 +544,7 @@ type RawSceneRow = Omit<SceneRow, 'actions'> & { actions: string };
  * агрегатної функції.
  */
 export async function listScenes(): Promise<SceneRow[]> {
+  if (scenesCache) return scenesCache;
   const rows = await sql<RawSceneRow[]>`
     SELECT
       s.id, s.name, s.apartment_id, s.icon, s.sort_order,
@@ -519,15 +568,23 @@ export async function listScenes(): Promise<SceneRow[]> {
     FROM scenes s
     ORDER BY s.sort_order, s.name
   `;
-  return rows.map((r) => ({ ...r, actions: JSON.parse(r.actions) as SceneAction[] }));
+  const schedules = await loadSchedules();
+  scenesCache = rows.map((r) => ({
+    ...r,
+    actions: JSON.parse(r.actions) as SceneAction[],
+    schedule: schedules.get(r.id)?.schedule ?? null,
+    lastRun: schedules.get(r.id)?.lastRun ?? null,
+  }));
+  return scenesCache;
 }
 
 export async function createScene(opts: {
   name: string;
   apartmentId: number | null;
   actions: Array<Omit<SceneAction, 'position'>>;
+  schedule?: Schedule | null;
 }): Promise<number> {
-  return sql.begin(async (tx) => {
+  const created = await sql.begin(async (tx) => {
     const rows = await tx<{ id: number }[]>`
       INSERT INTO scenes (name, apartment_id, sort_order)
       VALUES (
@@ -546,14 +603,22 @@ export async function createScene(opts: {
                 ${action.value}, ${action.value_type}, ${position})
       `;
     }
+    await saveSchedule(tx, id, opts.schedule);
     return id;
   });
+  scenesCache = null;
+  return created;
 }
 
 /** Дії замінюються цілком: часткове редагування тут не потрібне. */
 export async function updateScene(
   id: number,
-  opts: { name: string; apartmentId: number | null; actions: Array<Omit<SceneAction, 'position'>> },
+  opts: {
+    name: string;
+    apartmentId: number | null;
+    actions: Array<Omit<SceneAction, 'position'>>;
+    schedule?: Schedule | null;
+  },
 ): Promise<void> {
   await sql.begin(async (tx) => {
     await tx`
@@ -568,11 +633,14 @@ export async function updateScene(
                 ${action.value}, ${action.value_type}, ${position})
       `;
     }
+    await saveSchedule(tx, id, opts.schedule);
   });
+  scenesCache = null;
 }
 
 export async function deleteScene(id: number): Promise<void> {
   await sql`DELETE FROM scenes WHERE id = ${id}`;
+  scenesCache = null;
 }
 
 /**

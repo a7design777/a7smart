@@ -27,6 +27,8 @@ jobs:
       # Помилка типів має падати тут, а не в продакшні.
       - run: npm run typecheck
 
+      - run: npm test
+
       - run: npm run build
 
       - uses: docker/setup-buildx-action@v3
